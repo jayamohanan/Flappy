@@ -42,24 +42,30 @@ class BallCollectionGame extends Phaser.Scene {
     create() {
         const { width, height } = this.cameras.main;
         
+        // Define collision categories
+        this.playerCategory = this.matter.world.nextCategory();
+        this.ballCategory = this.matter.world.nextCategory();
+        this.groundCategory = this.matter.world.nextCategory();
+        
         // Calculate ground position
         this.groundY = height - (height * CONFIG.GROUND_HEIGHT_PERCENT / 100);
 
         // Add background
         this.add.rectangle(width / 2, height / 2, width, height, 0x87CEEB);
 
-        // Create ground
-        this.groundGraphics = this.add.graphics();
-        this.groundGraphics.fillStyle(0x8B4513, 1);
-        this.groundGraphics.fillRect(0, this.groundY, width, height - this.groundY);
+        // Create sloped ground with physics
+        this.createSlopedGround(width, height);
 
         // Create player
-        this.player = this.physics.add.sprite(150, height / 2, 'player');
-        this.player.setGravityY(CONFIG.BIRD_GRAVITY);
-        this.player.setMaxVelocity(10000, CONFIG.BIRD_MAX_FALL_SPEED); // No horizontal limit
-        this.player.setCollideWorldBounds(true);
-        this.player.setBounce(CONFIG.BIRD_BOUNCE);
-        this.player.setDrag(CONFIG.BIRD_DRAG);
+        this.player = this.matter.add.sprite(150, height / 2, 'player');
+        this.player.setCircle(CONFIG.BIRD_SIZE);
+        this.player.setMass(10);
+        this.player.setFriction(0);
+        this.player.setFrictionAir(0.01);
+        this.player.setBounce(0);
+        this.player.setFixedRotation(); // Prevent player from rotating
+        this.player.setCollisionCategory(this.playerCategory);
+        this.player.setCollidesWith([this.groundCategory]); // Only collide with ground, not balls
 
         // Initialize ball pool
         this.initBallPool();
@@ -88,37 +94,101 @@ class BallCollectionGame extends Phaser.Scene {
         // Spawn first pipe immediately for testing
         this.spawnPipe();
     }
+    
+    createSlopedGround(width, height) {
+        // Calculate slope
+        const angleRad = Phaser.Math.DegToRad(CONFIG.GROUND_SLOPE_ANGLE);
+        const groundHeight = height - this.groundY;
+        const slopeRise = Math.tan(angleRad) * width;
+        
+        // Draw sloped ground
+        this.groundGraphics = this.add.graphics();
+        this.groundGraphics.fillStyle(0x8B4513, 1);
+        this.groundGraphics.beginPath();
+        this.groundGraphics.moveTo(0, this.groundY);
+        this.groundGraphics.lineTo(width, this.groundY + slopeRise);
+        this.groundGraphics.lineTo(width, height);
+        this.groundGraphics.lineTo(0, height);
+        this.groundGraphics.closePath();
+        this.groundGraphics.fillPath();
+        
+        // Create Matter.js physics body aligned precisely with the sloped surface
+        // The collider should be at the exact top edge of the visual floor
+        const groundCenterX = width / 2;
+        const leftEdgeY = this.groundY;
+        const rightEdgeY = this.groundY + slopeRise;
+        const groundCenterY = (leftEdgeY + rightEdgeY) / 2;
+        
+        this.ground = this.matter.add.rectangle(
+            groundCenterX, 
+            groundCenterY, 
+            width * 1.5, // Extra wide for coverage
+            10, // Very thin platform
+            { 
+                isStatic: true,
+                angle: angleRad,
+                friction: 0.3,
+                restitution: 0.2,
+                collisionFilter: {
+                    category: this.groundCategory,
+                    mask: this.playerCategory | this.ballCategory // Collides with player and balls
+                }
+            }
+        );
+    }
 
     initBallPool() {
-        // Create pool of balls
+        // Create pool of balls with Matter.js physics
         for (let i = 0; i < CONFIG.MAX_BALLS; i++) {
-            const ball = this.physics.add.sprite(-100, -100, 'ball');
-            ball.setGravityY(CONFIG.BALL_GRAVITY);
+            const ball = this.matter.add.sprite(-100, -100, 'ball');
+            ball.setCircle(CONFIG.BALL_SIZE);
+            ball.setBounce(CONFIG.BALL_BOUNCE);
+            ball.setFriction(CONFIG.BALL_FRICTION);
+            ball.setFrictionAir(0.01);
+            ball.setMass(CONFIG.BALL_MASS);
             ball.setActive(false);
             ball.setVisible(false);
+            ball.setSensor(true); // Disable collision initially
+            ball.setCollisionCategory(this.ballCategory);
+            ball.setCollidesWith([this.ballCategory, this.groundCategory]); // Collide with other balls and ground, not player
             this.ballPool.push(ball);
         }
+        
+        // Set up collision detection for balls with ground
+        this.matter.world.on('collisionstart', (event) => {
+            event.pairs.forEach(pair => {
+                const { bodyA, bodyB } = pair;
+                
+                // Check if collision involves a ball and the ground
+                const ball = this.activeBalls.find(b => b.body === bodyA || b.body === bodyB);
+                const isGroundCollision = (bodyA === this.ground || bodyB === this.ground);
+                
+                if (ball && isGroundCollision && ball.active) {
+                    // Mark ball for collection after a delay (let it roll a bit)
+                    if (!ball.groundTouchTime) {
+                        ball.groundTouchTime = this.time.now;
+                    }
+                }
+            });
+        });
     }
 
     update(time, delta) {
         if (this.gameOver) return;
 
-        // Check if player hit ground or ceiling
-        if (this.player.y >= this.groundY - CONFIG.BIRD_SIZE || this.player.y <= CONFIG.BIRD_SIZE) {
-            // Just keep player in bounds, no game over
-            if (this.player.y >= this.groundY - CONFIG.BIRD_SIZE) {
-                this.player.y = this.groundY - CONFIG.BIRD_SIZE;
-                this.player.setVelocityY(0);
-            }
-            if (this.player.y <= CONFIG.BIRD_SIZE) {
-                this.player.y = CONFIG.BIRD_SIZE;
-                this.player.setVelocityY(0);
-            }
+        // Check if player hit ground or ceiling (game over)
+        if (this.player.y >= this.groundY - CONFIG.BIRD_SIZE) {
+            this.endGame();
+            return;
+        }
+        if (this.player.y <= CONFIG.BIRD_SIZE) {
+            this.endGame();
+            return;
         }
 
-        // Spawn pipes
+        // Spawn pipes (only if under limit)
         this.pipeSpawnTimer += delta / 1000;
-        if (this.pipeSpawnTimer > CONFIG.PIPE_SPAWN_DELAY) {
+        if (this.pipeSpawnTimer > CONFIG.PIPE_SPAWN_DELAY && this.pipes.length < CONFIG.MAX_PIPES) {
             this.spawnPipe();
             this.pipeSpawnTimer = 0;
         }
@@ -156,21 +226,36 @@ class BallCollectionGame extends Phaser.Scene {
             }
         }
 
-        // Update active balls and collect them when they reach ground
+        // Update active balls - collect those that stopped on ground
         for (let i = this.activeBalls.length - 1; i >= 0; i--) {
             const ball = this.activeBalls[i];
-            if (ball.y >= this.groundY - CONFIG.BALL_SIZE) {
-                this.collectBall(ball);
+            
+            // Collect balls that have been on ground for a while and are slow
+            if (ball.groundTouchTime) {
+                const timeOnGround = this.time.now - ball.groundTouchTime;
+                const speed = Math.sqrt(ball.body.velocity.x ** 2 + ball.body.velocity.y ** 2);
+                
+                if (timeOnGround > 500 && speed < 1) {
+                    this.collectBall(ball);
+                    this.activeBalls.splice(i, 1);
+                    continue;
+                }
+            }
+            
+            // Remove balls that went off-screen
+            if (ball.x < -50 || ball.x > this.cameras.main.width + 50 || ball.y > this.cameras.main.height + 50) {
+                this.returnBallToPool(ball);
                 this.activeBalls.splice(i, 1);
             }
         }
 
         // Rotate player based on velocity
-        if (this.player.body.velocity.y < 0) {
+        const velocityY = this.player.body.velocity.y;
+        if (velocityY < 0) {
             this.player.angle = CONFIG.BIRD_ROTATION_UP;
         } else {
             this.player.angle = Phaser.Math.Clamp(
-                this.player.body.velocity.y / 10, 
+                velocityY * 3, 
                 CONFIG.BIRD_ROTATION_UP, 
                 CONFIG.BIRD_ROTATION_DOWN_MAX
             );
@@ -182,7 +267,7 @@ class BallCollectionGame extends Phaser.Scene {
             this.scene.restart();
             return;
         }
-        this.player.setVelocityY(CONFIG.BIRD_FLAP_VELOCITY);
+        this.player.setVelocityY(CONFIG.BIRD_FLAP_VELOCITY); // Now using Matter.js scale directly
     }
 
     spawnPipe() {
@@ -386,24 +471,30 @@ class BallCollectionGame extends Phaser.Scene {
             )) {
                 // Trigger this section
                 pipe.triggeredSection = section.index;
-                this.spawnBalls(section.number, section.x, section.y);
+                this.spawnBalls(section.number, this.player.x, this.player.y);
                 break;
             }
         }
     }
 
     spawnBalls(count, x, y) {
-        // Get balls from pool and spawn them
+        // Get balls from pool and spawn them at player position
         for (let i = 0; i < count && i < CONFIG.MAX_BALLS; i++) {
             const ball = this.getBallFromPool();
             if (ball) {
                 ball.setPosition(x, y);
                 ball.setActive(true);
                 ball.setVisible(true);
+                ball.setSensor(false); // Enable collision
+                ball.groundTouchTime = null;
                 
-                // Add random horizontal velocity for spread
-                const vx = Phaser.Math.Between(-100, 100);
-                ball.setVelocity(vx, Phaser.Math.Between(-50, 50));
+                // Add random spread velocity (Matter.js scale)
+                const vx = Phaser.Math.Between(-3, 3);
+                const vy = Phaser.Math.Between(-2, 2);
+                ball.setVelocity(vx, vy);
+                
+                // Add random angular velocity for spinning
+                ball.setAngularVelocity(Phaser.Math.Between(-0.2, 0.2));
                 
                 this.activeBalls.push(ball);
             }
@@ -419,9 +510,28 @@ class BallCollectionGame extends Phaser.Scene {
         ball.setVisible(false);
         ball.setPosition(-100, -100);
         ball.setVelocity(0, 0);
+        ball.setAngularVelocity(0);
+        ball.setSensor(true); // Disable collision
+        ball.groundTouchTime = null;
         
         this.ballsCollected++;
         this.ballCountText.setText('Balls: ' + this.ballsCollected);
+        
+        // Remove from active balls list
+        const index = this.activeBalls.indexOf(ball);
+        if (index > -1) {
+            this.activeBalls.splice(index, 1);
+        }
+    }
+    
+    returnBallToPool(ball) {
+        ball.setActive(false);
+        ball.setVisible(false);
+        ball.setPosition(-100, -100);
+        ball.setVelocity(0, 0);
+        ball.setAngularVelocity(0);
+        ball.setSensor(true); // Disable collision
+        ball.groundTouchTime = null;
     }
 
     destroyPipe(pipe) {
@@ -432,7 +542,7 @@ class BallCollectionGame extends Phaser.Scene {
     endGame() {
         if (this.gameOver) return;
         this.gameOver = true;
-        this.physics.pause();
+        this.matter.world.pause();
         this.player.setTint(0xff0000);
         
         // Show game over message
@@ -453,9 +563,9 @@ const config = {
     parent: 'game-container',
     transparent: true,
     physics: {
-        default: 'arcade',
-        arcade: {
-            gravity: { y: 0 },
+        default: 'matter',
+        matter: {
+            gravity: { y: 2 },
             debug: false
         }
     },
