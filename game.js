@@ -5,6 +5,11 @@ class BallCollectionGame extends Phaser.Scene {
     }
 
     init() {
+        // Ensure CONFIG is loaded
+        if (typeof CONFIG === 'undefined') {
+            console.error('CONFIG is not defined! Make sure config.js is loaded before game.js');
+        }
+        
         this.ballsCollected = 0;
         this.gameOver = false;
         this.pipeSpawnTimer = 0;
@@ -77,6 +82,9 @@ class BallCollectionGame extends Phaser.Scene {
             stroke: '#000000',
             strokeThickness: 3
         }).setOrigin(0.5);
+        
+        // Spawn first pipe immediately for testing
+        this.spawnPipe();
     }
 
     initBallPool() {
@@ -117,6 +125,19 @@ class BallCollectionGame extends Phaser.Scene {
         for (let i = this.pipes.length - 1; i >= 0; i--) {
             const pipe = this.pipes[i];
             pipe.x -= CONFIG.PIPE_SPEED * delta / 1000;
+            
+            // Update graphics position
+            pipe.graphics.x = pipe.x;
+            
+            // Update text positions (they stay in their Y positions relative to sections)
+            for (let j = 0; j < pipe.textObjects.length; j++) {
+                pipe.textObjects[j].x = pipe.x;
+            }
+            
+            // Update section positions
+            for (let section of pipe.sections) {
+                section.x = pipe.x;
+            }
 
             // Remove off-screen pipes
             if (pipe.x < -CONFIG.PIPE_WIDTH) {
@@ -217,39 +238,52 @@ class BallCollectionGame extends Phaser.Scene {
     drawPipe(pipe) {
         const graphics = pipe.graphics;
         
-        // Draw transparent white rectangle for pipe
+        // Draw transparent white rectangle for pipe (relative to 0,0)
         graphics.fillStyle(CONFIG.PIPE_COLOR, CONFIG.PIPE_ALPHA);
         graphics.fillRect(
-            pipe.x - pipe.width / 2,
-            pipe.y,
+            -pipe.width / 2,
+            0,
             pipe.width,
             pipe.height
         );
         
-        // Draw section borders and numbers
+        // Draw outer border for the entire pipe
+        graphics.lineStyle(3, CONFIG.SECTION_BORDER_COLOR, 0.8);
+        graphics.strokeRect(
+            -pipe.width / 2,
+            0,
+            pipe.width,
+            pipe.height
+        );
+        
+        // Draw section borders
+        for (let i = 1; i < CONFIG.PIPE_SECTIONS; i++) {
+            const sectionY = i * pipe.sectionHeight;
+            graphics.lineStyle(2, CONFIG.SECTION_BORDER_COLOR, 0.6);
+            graphics.beginPath();
+            graphics.moveTo(-pipe.width / 2, sectionY);
+            graphics.lineTo(pipe.width / 2, sectionY);
+            graphics.strokePath();
+        }
+        
+        // Set graphics position
+        graphics.x = pipe.x;
+        graphics.y = pipe.y;
+        
+        // Add number text for each section
         for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
-            const sectionY = pipe.y + (i * pipe.sectionHeight);
+            const sectionY = pipe.y + (i * pipe.sectionHeight) + pipe.sectionHeight / 2;
             
-            // Draw horizontal line between sections
-            if (i > 0) {
-                graphics.lineStyle(2, CONFIG.SECTION_BORDER_COLOR, 0.5);
-                graphics.beginPath();
-                graphics.moveTo(pipe.x - pipe.width / 2, sectionY);
-                graphics.lineTo(pipe.x + pipe.width / 2, sectionY);
-                graphics.strokePath();
-            }
-            
-            // Add number text
             const text = this.add.text(
                 pipe.x,
-                sectionY + pipe.sectionHeight / 2,
+                sectionY,
                 pipe.numbers[i].toString(),
                 {
-                    fontSize: '24px',
+                    fontSize: '28px',
                     color: CONFIG.TEXT_COLOR,
                     fontStyle: 'bold',
-                    backgroundColor: 'rgba(255, 255, 255, 0.5)',
-                    padding: { x: 5, y: 5 }
+                    backgroundColor: 'rgba(255, 255, 255, 0.7)',
+                    padding: { x: 8, y: 5 }
                 }
             ).setOrigin(0.5);
             
