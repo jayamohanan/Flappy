@@ -23,8 +23,13 @@ var CONFIG = {
     
     // ========== PLAYER SETTINGS ==========
     BIRD_GRAVITY: 1800,             // Player gravity
-    BIRD_FLAP_VELOCITY: -350,       // Jump velocity
+    BIRD_FLAP_VELOCITY: -350,       // Jump velocity (negative = upward)
     BIRD_SIZE: 15,                  // Player radius
+    BIRD_MAX_FALL_SPEED: 600,       // Maximum falling speed
+    BIRD_ROTATION_UP: -20,          // Rotation angle when moving up
+    BIRD_ROTATION_DOWN_MAX: 90,     // Maximum rotation angle when falling
+    BIRD_DRAG: 0,                   // Air resistance (0 = no drag)
+    BIRD_BOUNCE: 0,                 // Bounciness (0 = no bounce)
     
     // ========== VISUAL SETTINGS ==========
     PIPE_COLOR: 0xFFFFFF,           // White color for pipes

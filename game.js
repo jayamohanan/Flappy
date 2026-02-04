@@ -56,8 +56,10 @@ class BallCollectionGame extends Phaser.Scene {
         // Create player
         this.player = this.physics.add.sprite(150, height / 2, 'player');
         this.player.setGravityY(CONFIG.BIRD_GRAVITY);
-        this.player.body.setMaxVelocity(0, 600);
+        this.player.setMaxVelocity(10000, CONFIG.BIRD_MAX_FALL_SPEED); // No horizontal limit
         this.player.setCollideWorldBounds(true);
+        this.player.setBounce(CONFIG.BIRD_BOUNCE);
+        this.player.setDrag(CONFIG.BIRD_DRAG);
 
         // Initialize ball pool
         this.initBallPool();
@@ -165,9 +167,13 @@ class BallCollectionGame extends Phaser.Scene {
 
         // Rotate player based on velocity
         if (this.player.body.velocity.y < 0) {
-            this.player.angle = -20;
+            this.player.angle = CONFIG.BIRD_ROTATION_UP;
         } else {
-            this.player.angle = Phaser.Math.Clamp(this.player.body.velocity.y / 10, -20, 90);
+            this.player.angle = Phaser.Math.Clamp(
+                this.player.body.velocity.y / 10, 
+                CONFIG.BIRD_ROTATION_UP, 
+                CONFIG.BIRD_ROTATION_DOWN_MAX
+            );
         }
     }
 
