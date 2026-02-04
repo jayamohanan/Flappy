@@ -4,12 +4,16 @@ var CONFIG = {
     GROUND_HEIGHT_PERCENT: 20,      // Ground at 20% from bottom (configurable)
     
     // ========== PIPE SETTINGS ==========
-    PIPE_WIDTH: 100,                 // Width of each pipe
-    PIPE_SECTIONS: 5,                // Number of divisions in each pipe
+    PIPE_WIDTH: 50,                 // Width of each pipe (increased from 100)
+    PIPE_SECTIONS: 2,                // Number of NUMBERED divisions in each pipe
+    PIPE_HEIGHT_PERCENT: 80,         // Pipe height as % of available space (100 = full height)
     PIPE_SPEED: 200,                 // Horizontal speed of pipes
     PIPE_SPAWN_DELAY: 2.5,          // Seconds between pipe spawns
     PIPE_GAP_TOP: 80,               // Gap from top of screen
     PIPE_GAP_BOTTOM: 50,            // Gap from ground
+    OBSTACLE_HEIGHT_PERCENT: 15,     // Height of obstacle section as % of pipe height
+    OBSTACLE_COLOR: 0x666666,        // Gray color for obstacle
+    OBSTACLE_ALPHA: 0.8,             // Obstacle opacity
     
     // ========== BALL SETTINGS ==========
     BALL_SIZE: 8,                   // Radius of each ball

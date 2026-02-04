@@ -134,9 +134,14 @@ class BallCollectionGame extends Phaser.Scene {
                 pipe.textObjects[j].x = pipe.x;
             }
             
-            // Update section positions
-            for (let section of pipe.sections) {
+            // Update numbered section positions
+            for (let section of pipe.numberedSections) {
                 section.x = pipe.x;
+            }
+            
+            // Update obstacle section position
+            if (pipe.obstacleSection) {
+                pipe.obstacleSection.x = pipe.x;
             }
 
             // Remove off-screen pipes
@@ -178,10 +183,14 @@ class BallCollectionGame extends Phaser.Scene {
         const { width } = this.cameras.main;
         
         // Calculate available height for pipe
-        const availableHeight = this.groundY - CONFIG.PIPE_GAP_TOP - CONFIG.PIPE_GAP_BOTTOM;
-        const sectionHeight = availableHeight / CONFIG.PIPE_SECTIONS;
+        const maxAvailableHeight = this.groundY - CONFIG.PIPE_GAP_TOP - CONFIG.PIPE_GAP_BOTTOM;
+        const availableHeight = maxAvailableHeight * (CONFIG.PIPE_HEIGHT_PERCENT / 100);
         
-        // Generate random numbers for sections
+        // Calculate heights: obstacle takes percentage, rest divided between 2 numbered sections
+        const obstacleHeight = availableHeight * (CONFIG.OBSTACLE_HEIGHT_PERCENT / 100);
+        const numberedSectionHeight = (availableHeight - obstacleHeight) / 2;
+        
+        // Generate random numbers for numbered sections only
         const numbers = this.generateSectionNumbers();
         
         // Create pipe object
@@ -190,29 +199,47 @@ class BallCollectionGame extends Phaser.Scene {
             y: CONFIG.PIPE_GAP_TOP,
             width: CONFIG.PIPE_WIDTH,
             height: availableHeight,
-            sectionHeight: sectionHeight,
+            numberedSectionHeight: numberedSectionHeight,
+            obstacleHeight: obstacleHeight,
             numbers: numbers,
             graphics: this.add.graphics(),
             textObjects: [],
-            sections: [],
+            numberedSections: [],
+            obstacleSection: null,
             triggeredSection: null
         };
 
         // Draw pipe
         this.drawPipe(pipe);
         
-        // Create collision rectangles for each section
-        for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
-            const sectionY = pipe.y + (i * sectionHeight) + (sectionHeight / 2);
-            pipe.sections.push({
-                index: i,
-                number: numbers[i],
-                x: pipe.x,
-                y: sectionY,
-                width: CONFIG.PIPE_WIDTH,
-                height: sectionHeight
-            });
-        }
+        // Create collision rectangles for numbered sections (top and bottom)
+        // Top numbered section
+        pipe.numberedSections.push({
+            index: 0,
+            number: numbers[0],
+            x: pipe.x,
+            y: pipe.y + numberedSectionHeight / 2,
+            width: CONFIG.PIPE_WIDTH,
+            height: numberedSectionHeight
+        });
+        
+        // Bottom numbered section
+        pipe.numberedSections.push({
+            index: 1,
+            number: numbers[1],
+            x: pipe.x,
+            y: pipe.y + numberedSectionHeight + obstacleHeight + numberedSectionHeight / 2,
+            width: CONFIG.PIPE_WIDTH,
+            height: numberedSectionHeight
+        });
+        
+        // Create obstacle section (middle)
+        pipe.obstacleSection = {
+            x: pipe.x,
+            y: pipe.y + numberedSectionHeight + obstacleHeight / 2,
+            width: CONFIG.PIPE_WIDTH,
+            height: obstacleHeight
+        };
 
         this.pipes.push(pipe);
     }
@@ -220,7 +247,7 @@ class BallCollectionGame extends Phaser.Scene {
     generateSectionNumbers() {
         const numbers = [];
         
-        // Generate 5 random numbers
+        // Generate 2 random numbers (for top and bottom sections)
         for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
             numbers.push(Phaser.Math.Between(CONFIG.MIN_NUMBER, CONFIG.MAX_NUMBER));
         }
@@ -238,67 +265,110 @@ class BallCollectionGame extends Phaser.Scene {
     drawPipe(pipe) {
         const graphics = pipe.graphics;
         
-        // Draw transparent white rectangle for pipe (relative to 0,0)
+        // Draw TOP numbered section (transparent white)
         graphics.fillStyle(CONFIG.PIPE_COLOR, CONFIG.PIPE_ALPHA);
         graphics.fillRect(
             -pipe.width / 2,
             0,
             pipe.width,
-            pipe.height
+            pipe.numberedSectionHeight
         );
-        
-        // Draw outer border for the entire pipe
         graphics.lineStyle(3, CONFIG.SECTION_BORDER_COLOR, 0.8);
         graphics.strokeRect(
             -pipe.width / 2,
             0,
             pipe.width,
-            pipe.height
+            pipe.numberedSectionHeight
         );
         
-        // Draw section borders
-        for (let i = 1; i < CONFIG.PIPE_SECTIONS; i++) {
-            const sectionY = i * pipe.sectionHeight;
-            graphics.lineStyle(2, CONFIG.SECTION_BORDER_COLOR, 0.6);
-            graphics.beginPath();
-            graphics.moveTo(-pipe.width / 2, sectionY);
-            graphics.lineTo(pipe.width / 2, sectionY);
-            graphics.strokePath();
-        }
+        // Draw MIDDLE obstacle section (solid gray)
+        graphics.fillStyle(CONFIG.OBSTACLE_COLOR, CONFIG.OBSTACLE_ALPHA);
+        graphics.fillRect(
+            -pipe.width / 2,
+            pipe.numberedSectionHeight,
+            pipe.width,
+            pipe.obstacleHeight
+        );
+        graphics.lineStyle(3, CONFIG.SECTION_BORDER_COLOR, 1);
+        graphics.strokeRect(
+            -pipe.width / 2,
+            pipe.numberedSectionHeight,
+            pipe.width,
+            pipe.obstacleHeight
+        );
+        
+        // Draw BOTTOM numbered section (transparent white)
+        graphics.fillStyle(CONFIG.PIPE_COLOR, CONFIG.PIPE_ALPHA);
+        graphics.fillRect(
+            -pipe.width / 2,
+            pipe.numberedSectionHeight + pipe.obstacleHeight,
+            pipe.width,
+            pipe.numberedSectionHeight
+        );
+        graphics.lineStyle(3, CONFIG.SECTION_BORDER_COLOR, 0.8);
+        graphics.strokeRect(
+            -pipe.width / 2,
+            pipe.numberedSectionHeight + pipe.obstacleHeight,
+            pipe.width,
+            pipe.numberedSectionHeight
+        );
         
         // Set graphics position
         graphics.x = pipe.x;
         graphics.y = pipe.y;
         
-        // Add number text for each section
-        for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
-            const sectionY = pipe.y + (i * pipe.sectionHeight) + pipe.sectionHeight / 2;
-            
-            const text = this.add.text(
-                pipe.x,
-                sectionY,
-                pipe.numbers[i].toString(),
-                {
-                    fontSize: '28px',
-                    color: CONFIG.TEXT_COLOR,
-                    fontStyle: 'bold',
-                    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-                    padding: { x: 8, y: 5 }
-                }
-            ).setOrigin(0.5);
-            
-            pipe.textObjects.push(text);
-        }
+        // Add number text for top section
+        const topText = this.add.text(
+            pipe.x,
+            pipe.y + pipe.numberedSectionHeight / 2,
+            pipe.numbers[0].toString(),
+            {
+                fontSize: '28px',
+                color: CONFIG.TEXT_COLOR,
+                fontStyle: 'bold',
+                backgroundColor: 'rgba(255, 255, 255, 0.7)',
+                padding: { x: 8, y: 5 }
+            }
+        ).setOrigin(0.5);
+        pipe.textObjects.push(topText);
+        
+        // Add number text for bottom section
+        const bottomText = this.add.text(
+            pipe.x,
+            pipe.y + pipe.numberedSectionHeight + pipe.obstacleHeight + pipe.numberedSectionHeight / 2,
+            pipe.numbers[1].toString(),
+            {
+                fontSize: '28px',
+                color: CONFIG.TEXT_COLOR,
+                fontStyle: 'bold',
+                backgroundColor: 'rgba(255, 255, 255, 0.7)',
+                padding: { x: 8, y: 5 }
+            }
+        ).setOrigin(0.5);
+        pipe.textObjects.push(bottomText);
     }
 
     checkPipeCollision(pipe) {
-        // Only check if section hasn't been triggered yet
-        if (pipe.triggeredSection !== null) return;
-        
         const playerBounds = this.player.getBounds();
         
-        for (let section of pipe.sections) {
-            // Check if player overlaps with section
+        // Check collision with obstacle (game over)
+        const obstacleRect = new Phaser.Geom.Rectangle(
+            pipe.obstacleSection.x - pipe.obstacleSection.width / 2,
+            pipe.obstacleSection.y - pipe.obstacleSection.height / 2,
+            pipe.obstacleSection.width,
+            pipe.obstacleSection.height
+        );
+        
+        if (Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, obstacleRect)) {
+            this.endGame();
+            return;
+        }
+        
+        // Only check numbered sections if none has been triggered yet
+        if (pipe.triggeredSection !== null) return;
+        
+        for (let section of pipe.numberedSections) {
+            // Check if player overlaps with numbered section
             if (Phaser.Geom.Intersects.RectangleToRectangle(
                 playerBounds,
                 new Phaser.Geom.Rectangle(
@@ -351,6 +421,24 @@ class BallCollectionGame extends Phaser.Scene {
     destroyPipe(pipe) {
         pipe.graphics.destroy();
         pipe.textObjects.forEach(text => text.destroy());
+    }
+    
+    endGame() {
+        if (this.gameOver) return;
+        this.gameOver = true;
+        this.physics.pause();
+        this.player.setTint(0xff0000);
+        
+        // Show game over message
+        const { width, height } = this.cameras.main;
+        this.add.text(width / 2, height / 2, 'GAME OVER\nClick to Restart', {
+            fontSize: '48px',
+            color: '#ffffff',
+            fontStyle: 'bold',
+            stroke: '#000000',
+            strokeThickness: 6,
+            align: 'center'
+        }).setOrigin(0.5).setDepth(200);
     }
 }
 
