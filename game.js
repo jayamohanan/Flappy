@@ -1,16 +1,16 @@
-// Flappy Bird Clone Game
-class FlappyBirdGame extends Phaser.Scene {
+// Ball Collection Game
+class BallCollectionGame extends Phaser.Scene {
     constructor() {
-        super('FlappyBirdGame');
+        super('BallCollectionGame');
     }
 
     init() {
-        this.score = 0;
+        this.ballsCollected = 0;
         this.gameOver = false;
-        this.pipeSpeed = 300;
-        this.pipeGap = 180;
         this.pipeSpawnTimer = 0;
-        this.pipeSpawnDelay = 1.8; // seconds
+        this.pipes = [];
+        this.ballPool = [];
+        this.activeBalls = [];
     }
 
     preload() {
@@ -19,103 +19,129 @@ class FlappyBirdGame extends Phaser.Scene {
     }
 
     createPlaceholders() {
-        // Create bird placeholder - smaller, bird-sized
-        const birdGraphics = this.add.graphics();
-        birdGraphics.fillStyle(0xFFFF00, 1);
-        birdGraphics.fillCircle(15, 15, 15);
-        birdGraphics.generateTexture('bird', 30, 30);
-        birdGraphics.destroy();
+        // Create player (bird) placeholder
+        const playerGraphics = this.add.graphics();
+        playerGraphics.fillStyle(0xFFFF00, 1);
+        playerGraphics.fillCircle(CONFIG.BIRD_SIZE, CONFIG.BIRD_SIZE, CONFIG.BIRD_SIZE);
+        playerGraphics.generateTexture('player', CONFIG.BIRD_SIZE * 2, CONFIG.BIRD_SIZE * 2);
+        playerGraphics.destroy();
 
-        // Create pipe placeholder
-        const pipeGraphics = this.add.graphics();
-        pipeGraphics.fillStyle(0x00FF00, 1);
-        pipeGraphics.fillRect(0, 0, 80, 500);
-        pipeGraphics.generateTexture('pipe', 80, 500);
-        pipeGraphics.destroy();
+        // Create ball placeholder
+        const ballGraphics = this.add.graphics();
+        ballGraphics.fillStyle(CONFIG.BALL_COLOR, 1);
+        ballGraphics.fillCircle(CONFIG.BALL_SIZE, CONFIG.BALL_SIZE, CONFIG.BALL_SIZE);
+        ballGraphics.generateTexture('ball', CONFIG.BALL_SIZE * 2, CONFIG.BALL_SIZE * 2);
+        ballGraphics.destroy();
     }
 
     create() {
         const { width, height } = this.cameras.main;
+        
+        // Calculate ground position
+        this.groundY = height - (height * CONFIG.GROUND_HEIGHT_PERCENT / 100);
 
         // Add background
         this.add.rectangle(width / 2, height / 2, width, height, 0x87CEEB);
 
-        // Create physics groups
-        this.pipes = this.physics.add.group();
+        // Create ground
+        this.groundGraphics = this.add.graphics();
+        this.groundGraphics.fillStyle(0x8B4513, 1);
+        this.groundGraphics.fillRect(0, this.groundY, width, height - this.groundY);
 
-        // Create bird - smaller and with much stronger gravity
-        this.bird = this.physics.add.sprite(150, height / 2, 'bird');
-        this.bird.setGravityY(1800);
-        this.bird.setCollideWorldBounds(true);
-        this.bird.body.setMaxVelocity(0, 600);
+        // Create player
+        this.player = this.physics.add.sprite(150, height / 2, 'player');
+        this.player.setGravityY(CONFIG.BIRD_GRAVITY);
+        this.player.body.setMaxVelocity(0, 600);
+        this.player.setCollideWorldBounds(true);
+
+        // Initialize ball pool
+        this.initBallPool();
 
         // Input
         this.input.on('pointerdown', () => this.flap());
         this.input.keyboard.on('keydown-SPACE', () => this.flap());
 
-        // Score text
-        this.scoreText = this.add.text(width / 2, 50, '0', {
-            fontSize: '48px',
+        // Ball count text
+        this.ballCountText = this.add.text(width / 2, 50, 'Balls: 0', {
+            fontSize: '36px',
             color: '#ffffff',
             fontStyle: 'bold',
             stroke: '#000000',
             strokeThickness: 4
-        }).setOrigin(0.5);
-
-        // Game over text (hidden initially)
-        this.gameOverText = this.add.text(width / 2, height / 2, 'GAME OVER\nClick to Restart', {
-            fontSize: '48px',
-            color: '#ffffff',
-            fontStyle: 'bold',
-            stroke: '#000000',
-            strokeThickness: 4,
-            align: 'center'
-        }).setOrigin(0.5).setVisible(false);
-
-        // Collisions
-        this.physics.add.overlap(this.bird, this.pipes, () => this.hitPipe(), null, this);
+        }).setOrigin(0.5).setDepth(100);
 
         // Instructions
-        this.add.text(width / 2, 150, 'Click or Space to Flap', {
-            fontSize: '24px',
+        this.add.text(width / 2, 120, 'Click or Space to Flap', {
+            fontSize: '20px',
             color: '#ffffff',
             stroke: '#000000',
             strokeThickness: 3
         }).setOrigin(0.5);
     }
 
+    initBallPool() {
+        // Create pool of balls
+        for (let i = 0; i < CONFIG.MAX_BALLS; i++) {
+            const ball = this.physics.add.sprite(-100, -100, 'ball');
+            ball.setGravityY(CONFIG.BALL_GRAVITY);
+            ball.setActive(false);
+            ball.setVisible(false);
+            this.ballPool.push(ball);
+        }
+    }
+
     update(time, delta) {
         if (this.gameOver) return;
 
-        // Check if bird fell or hit ceiling
-        if (this.bird.y > this.cameras.main.height - 20 || this.bird.y < 20) {
-            this.endGame();
+        // Check if player hit ground or ceiling
+        if (this.player.y >= this.groundY - CONFIG.BIRD_SIZE || this.player.y <= CONFIG.BIRD_SIZE) {
+            // Just keep player in bounds, no game over
+            if (this.player.y >= this.groundY - CONFIG.BIRD_SIZE) {
+                this.player.y = this.groundY - CONFIG.BIRD_SIZE;
+                this.player.setVelocityY(0);
+            }
+            if (this.player.y <= CONFIG.BIRD_SIZE) {
+                this.player.y = CONFIG.BIRD_SIZE;
+                this.player.setVelocityY(0);
+            }
         }
 
         // Spawn pipes
         this.pipeSpawnTimer += delta / 1000;
-        if (this.pipeSpawnTimer > this.pipeSpawnDelay) {
+        if (this.pipeSpawnTimer > CONFIG.PIPE_SPAWN_DELAY) {
             this.spawnPipe();
             this.pipeSpawnTimer = 0;
         }
 
-        // Remove off-screen pipes and update score
-        this.pipes.children.entries.forEach(pipe => {
-            if (pipe.x < -100) {
-                if (pipe.scored === false) {
-                    pipe.scored = true;
-                    this.score += 0.5; // 0.5 for each pipe (top and bottom = 1 point)
-                    this.scoreText.setText(Math.floor(this.score));
-                }
-                pipe.destroy();
-            }
-        });
+        // Update pipes and check collision
+        for (let i = this.pipes.length - 1; i >= 0; i--) {
+            const pipe = this.pipes[i];
+            pipe.x -= CONFIG.PIPE_SPEED * delta / 1000;
 
-        // Rotate bird based on velocity
-        if (this.bird.body.velocity.y < 0) {
-            this.bird.angle = -20;
+            // Remove off-screen pipes
+            if (pipe.x < -CONFIG.PIPE_WIDTH) {
+                this.destroyPipe(pipe);
+                this.pipes.splice(i, 1);
+            } else {
+                // Check collision with sections
+                this.checkPipeCollision(pipe);
+            }
+        }
+
+        // Update active balls and collect them when they reach ground
+        for (let i = this.activeBalls.length - 1; i >= 0; i--) {
+            const ball = this.activeBalls[i];
+            if (ball.y >= this.groundY - CONFIG.BALL_SIZE) {
+                this.collectBall(ball);
+                this.activeBalls.splice(i, 1);
+            }
+        }
+
+        // Rotate player based on velocity
+        if (this.player.body.velocity.y < 0) {
+            this.player.angle = -20;
         } else {
-            this.bird.angle = Phaser.Math.Clamp(this.bird.body.velocity.y / 10, -20, 90);
+            this.player.angle = Phaser.Math.Clamp(this.player.body.velocity.y / 10, -20, 90);
         }
     }
 
@@ -123,42 +149,174 @@ class FlappyBirdGame extends Phaser.Scene {
         if (this.gameOver) {
             this.scene.restart();
             return;
-        }50
-        this.bird.setVelocityY(-350);
+        }
+        this.player.setVelocityY(CONFIG.BIRD_FLAP_VELOCITY);
     }
 
     spawnPipe() {
-        const { height } = this.cameras.main;
-        const minY = 100;
-        const maxY = height - 100 - this.pipeGap;
-        const gapY = Phaser.Math.Between(minY, maxY);
+        const { width } = this.cameras.main;
+        
+        // Calculate available height for pipe
+        const availableHeight = this.groundY - CONFIG.PIPE_GAP_TOP - CONFIG.PIPE_GAP_BOTTOM;
+        const sectionHeight = availableHeight / CONFIG.PIPE_SECTIONS;
+        
+        // Generate random numbers for sections
+        const numbers = this.generateSectionNumbers();
+        
+        // Create pipe object
+        const pipe = {
+            x: width + CONFIG.PIPE_WIDTH / 2,
+            y: CONFIG.PIPE_GAP_TOP,
+            width: CONFIG.PIPE_WIDTH,
+            height: availableHeight,
+            sectionHeight: sectionHeight,
+            numbers: numbers,
+            graphics: this.add.graphics(),
+            textObjects: [],
+            sections: [],
+            triggeredSection: null
+        };
 
-        // Top pipe
-        const topPipe = this.pipes.create(this.cameras.main.width + 50, gapY - 250, 'pipe');
-        topPipe.body.setVelocityX(-this.pipeSpeed);
-        topPipe.body.allowGravity = false;
-        topPipe.setOrigin(0.5, 1);
-        topPipe.scored = false;
+        // Draw pipe
+        this.drawPipe(pipe);
+        
+        // Create collision rectangles for each section
+        for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
+            const sectionY = pipe.y + (i * sectionHeight) + (sectionHeight / 2);
+            pipe.sections.push({
+                index: i,
+                number: numbers[i],
+                x: pipe.x,
+                y: sectionY,
+                width: CONFIG.PIPE_WIDTH,
+                height: sectionHeight
+            });
+        }
 
-        // Bottom pipe
-        const bottomPipe = this.pipes.create(this.cameras.main.width + 50, gapY + this.pipeGap + 250, 'pipe');
-        bottomPipe.body.setVelocityX(-this.pipeSpeed);
-        bottomPipe.body.allowGravity = false;
-        bottomPipe.setOrigin(0.5, 0);
-        bottomPipe.setFlipY(true);
-        bottomPipe.scored = false;
+        this.pipes.push(pipe);
     }
 
-    hitPipe() {
-        this.endGame();
+    generateSectionNumbers() {
+        const numbers = [];
+        
+        // Generate 5 random numbers
+        for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
+            numbers.push(Phaser.Math.Between(CONFIG.MIN_NUMBER, CONFIG.MAX_NUMBER));
+        }
+        
+        // Ensure at least one number is greater than threshold
+        const hasHighValue = numbers.some(n => n > CONFIG.HIGH_VALUE_THRESHOLD);
+        if (!hasHighValue) {
+            const randomIndex = Phaser.Math.Between(0, CONFIG.PIPE_SECTIONS - 1);
+            numbers[randomIndex] = Phaser.Math.Between(CONFIG.HIGH_VALUE_THRESHOLD + 1, CONFIG.MAX_NUMBER);
+        }
+        
+        return numbers;
     }
 
-    endGame() {
-        if (this.gameOver) return;
-        this.gameOver = true;
-        this.physics.pause();
-        this.bird.setTint(0xff0000);
-        this.gameOverText.setVisible(true);
+    drawPipe(pipe) {
+        const graphics = pipe.graphics;
+        
+        // Draw transparent white rectangle for pipe
+        graphics.fillStyle(CONFIG.PIPE_COLOR, CONFIG.PIPE_ALPHA);
+        graphics.fillRect(
+            pipe.x - pipe.width / 2,
+            pipe.y,
+            pipe.width,
+            pipe.height
+        );
+        
+        // Draw section borders and numbers
+        for (let i = 0; i < CONFIG.PIPE_SECTIONS; i++) {
+            const sectionY = pipe.y + (i * pipe.sectionHeight);
+            
+            // Draw horizontal line between sections
+            if (i > 0) {
+                graphics.lineStyle(2, CONFIG.SECTION_BORDER_COLOR, 0.5);
+                graphics.beginPath();
+                graphics.moveTo(pipe.x - pipe.width / 2, sectionY);
+                graphics.lineTo(pipe.x + pipe.width / 2, sectionY);
+                graphics.strokePath();
+            }
+            
+            // Add number text
+            const text = this.add.text(
+                pipe.x,
+                sectionY + pipe.sectionHeight / 2,
+                pipe.numbers[i].toString(),
+                {
+                    fontSize: '24px',
+                    color: CONFIG.TEXT_COLOR,
+                    fontStyle: 'bold',
+                    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+                    padding: { x: 5, y: 5 }
+                }
+            ).setOrigin(0.5);
+            
+            pipe.textObjects.push(text);
+        }
+    }
+
+    checkPipeCollision(pipe) {
+        // Only check if section hasn't been triggered yet
+        if (pipe.triggeredSection !== null) return;
+        
+        const playerBounds = this.player.getBounds();
+        
+        for (let section of pipe.sections) {
+            // Check if player overlaps with section
+            if (Phaser.Geom.Intersects.RectangleToRectangle(
+                playerBounds,
+                new Phaser.Geom.Rectangle(
+                    section.x - section.width / 2,
+                    section.y - section.height / 2,
+                    section.width,
+                    section.height
+                )
+            )) {
+                // Trigger this section
+                pipe.triggeredSection = section.index;
+                this.spawnBalls(section.number, section.x, section.y);
+                break;
+            }
+        }
+    }
+
+    spawnBalls(count, x, y) {
+        // Get balls from pool and spawn them
+        for (let i = 0; i < count && i < CONFIG.MAX_BALLS; i++) {
+            const ball = this.getBallFromPool();
+            if (ball) {
+                ball.setPosition(x, y);
+                ball.setActive(true);
+                ball.setVisible(true);
+                
+                // Add random horizontal velocity for spread
+                const vx = Phaser.Math.Between(-100, 100);
+                ball.setVelocity(vx, Phaser.Math.Between(-50, 50));
+                
+                this.activeBalls.push(ball);
+            }
+        }
+    }
+
+    getBallFromPool() {
+        return this.ballPool.find(ball => !ball.active);
+    }
+
+    collectBall(ball) {
+        ball.setActive(false);
+        ball.setVisible(false);
+        ball.setPosition(-100, -100);
+        ball.setVelocity(0, 0);
+        
+        this.ballsCollected++;
+        this.ballCountText.setText('Balls: ' + this.ballsCollected);
+    }
+
+    destroyPipe(pipe) {
+        pipe.graphics.destroy();
+        pipe.textObjects.forEach(text => text.destroy());
     }
 }
 
@@ -173,7 +331,7 @@ const config = {
             debug: false
         }
     },
-    scene: [FlappyBirdGame],
+    scene: [BallCollectionGame],
     roundPixels: true,
     antialias: true,
     scale: {
