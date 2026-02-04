@@ -1,0 +1,36 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="icon" type="image/png" href="/favicon.png">
+
+	<title>Flappy Bird Clone</title>
+	<style>
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		} 
+		html, body {
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: linear-gradient(to bottom, #87CEEB, #5F9EA0);
+		}
+		#game-container {
+			width: 100%;
+			height: 100%;
+		}
+		canvas {
+			display: block;
+		}
+	</style>
+</head>
+<body>
+	<div id="game-container"></div>
+	<script src="phaser.min.js"></script>
+	<script type="module" src="game.js"></script>
+</body>
+</html>
